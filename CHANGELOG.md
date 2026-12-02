@@ -1,6 +1,18 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## [1.9.0](https://github.com/tenjin/flutter-sdk/compare/1.8.0...1.9.0) (2026-12-02)
+
+
+### Features
+
+* add eventAdImpressionCustom for custom mediation ILRD ([#66](https://github.com/tenjin/flutter-sdk/issues/66)) ([404deb5](https://github.com/tenjin/flutter-sdk/commit/404deb53fd6ecc49a81595933f2903bc051a09a6))
+
+
+### Bug Fixes
+
+* **ios:** stop excluding arm64 from the app's simulator builds ([#67](https://github.com/tenjin/flutter-sdk/issues/67)) ([6dc9089](https://github.com/tenjin/flutter-sdk/commit/6dc90891a56bec45b7a86138a551b1daba1ecca8))
+
 ## [1.8.0](https://github.com/tenjin/flutter-sdk/compare/1.7.0...1.8.0) (2026-11-27)
 
 
