@@ -34,6 +34,7 @@ The Tenjin Flutter Plugin allows users to track events and installs in their iOS
     - [Retrieving User Profile Data](#retrieving-user-profile-data)
     - [Reset Profile](#reset-profile)
   - [Impression Level Revenue Data (ILRD)](#impression-level-revenue-data-ilrd)
+    - [Custom mediation](#custom-mediation)
 - [Support](#support)
 
 ## Integrate with an AI assistant (LLM)
@@ -462,6 +463,22 @@ Tenjin supports the ability to integrate with the Impression Level Ad Revenue (I
 - TopOn
 - Clever Ads Solutions (CAS)
 - TradPlus
+
+### Custom mediation
+
+If your mediation provider is not on the list above, report each impression with `eventAdImpressionCustom`. Required fields are `network_name`, `currency`, and either `revenue_decimal` (revenue for this impression) or `revenue_cpm` (revenue per 1,000 impressions); the full list of accepted fields is in the [ILRD API documentation](https://tenjin.com/docs/impression-level-revenue-data-api-s2s/). Impressions sent this way are reported under the `custom` mediation source.
+
+```dart
+TenjinSDK.instance.eventAdImpressionCustom({
+  'network_name': 'my_network',
+  'mediation_country': 'US',
+  'currency': 'USD',
+  'ad_unit_id': 'my_ad_unit_id',
+  'ad_format': 'banner',
+  'revenue_decimal': 0.001,
+  'precision': 'BID',
+});
+```
 
 ## Support
 If you have any issues with the plugin integration or usage, please contact us to support@tenjin.com

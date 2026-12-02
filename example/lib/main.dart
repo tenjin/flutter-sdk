@@ -149,6 +149,21 @@ class _MyAppState extends State<MyApp> {
                 },
                 child: Text('Reset User Profile'),
               ),
+              TextButton(
+                onPressed: () {
+                  TenjinSDK.instance.eventAdImpressionCustom({
+                    'network_name': 'my_network',
+                    'mediation_country': 'US',
+                    'currency': 'USD',
+                    'ad_unit_id': 'my_ad_unit_id',
+                    'ad_format': 'banner',
+                    'revenue_decimal': 0.001,
+                    'precision': 'BID',
+                  });
+                  print('===> Sent custom ad impression');
+                },
+                child: Text('Custom Ad Impression'),
+              ),
             ],
           ),
         ),

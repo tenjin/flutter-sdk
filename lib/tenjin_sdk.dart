@@ -211,6 +211,15 @@ class TenjinSDK {
     _channel.invokeMethod('eventAdImpressionTradPlus', json);
   }
 
+  /// Reports an impression from a mediation provider that has no method of
+  /// its own. Required fields are `network_name`, `currency`, and either
+  /// `revenue_decimal` (revenue for this impression) or `revenue_cpm`
+  /// (revenue per 1,000 impressions). Reported under the `custom` mediation
+  /// source.
+  void eventAdImpressionCustom(Map<String, dynamic> json) {
+    _channel.invokeMethod('eventAdImpressionCustom', json);
+  }
+
   void eventAdImpressionTradPlusAdInfo(Map<String, dynamic> json) {
     Map<String, dynamic> transformedJson = {};
 
