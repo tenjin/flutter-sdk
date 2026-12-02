@@ -13,6 +13,7 @@ The Tenjin Flutter Plugin allows users to track events and installs in their iOS
   - [iOS: Swift Package Manager](#ios-swift-package-manager)
   - [Android ProGuard Settings:](#android-proguard-settings)
   - [Notes:](#notes)
+  - [Android App Store](#android-app-store)
 - [Usage](#usage)
   - [Initialization](#initialization)
   - [Google Ads On-Device Conversion Measurement (ICM / ODM)](#google-ads-on-device-conversion-measurement-icm--odm)
@@ -96,6 +97,23 @@ Manifest requirements:
   ...
 </manifest>
 ```
+
+### Android App Store
+
+Tell the SDK which store the app is distributed through by adding this `meta-data` inside the `<application>` element of your `AndroidManifest.xml`. The value is `googleplay`, `amazon` or `other`:
+
+```xml
+<manifest>
+  <application>
+    ...
+    <meta-data
+        android:name="TENJIN_APP_STORE"
+        android:value="googleplay" />
+  </application>
+</manifest>
+```
+
+Without it, the app store is `unspecified`, and the Android SDK logs `Unable to load app store type from manifest: No enum constant com.tenjin.android.TenjinSDK.AppStoreType.` at startup. That message is harmless: the SDK carries on with `unspecified`. For apps on other Android stores, see the [Android SDK documentation](https://github.com/tenjin/tenjin-android-sdk#other-android-store).
 
 ## Usage
 
