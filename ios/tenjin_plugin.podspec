@@ -26,7 +26,6 @@ A Flutter plugin to Tenjin SDK
   s.frameworks = "AdSupport", "AppTrackingTransparency", "iAd", "StoreKit"
 
   s.xcconfig = { "OTHER_LINKER_FLAGS" => "-ObjC -all_load" }
-  s.user_target_xcconfig = { 'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'arm64' }
 
   # Keep in sync with the tenjin-ios-sdk version in tenjin_plugin/Package.swift
   s.dependency 'TenjinSDK', '1.21.0'
