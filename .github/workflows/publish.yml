@@ -1,0 +1,54 @@
+name: Publish to pub.dev
+
+# Runs on the release tag: started by release-please.yml after a release, or by pushing
+# a version tag by hand. pub.dev authenticates the upload with this run's GitHub OIDC
+# token (automated publishing), so no pub.dev credentials are stored in the repo.
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+*'
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    # Without valid credentials `pub publish` waits for a browser login forever.
+    # Fail fast instead of holding a runner for six hours.
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check that this run is on a version tag
+        run: |
+          if [[ "$GITHUB_REF" != refs/tags/* ]]; then
+            echo "::error::Run this workflow on a version tag (e.g. --ref 1.9.0), not on $GITHUB_REF."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Exchanges the GitHub OIDC token for a pub.dev upload token and registers it
+      # with pub. The Flutter SDK's pub picks the same token up.
+      - name: Set up pub.dev credentials
+        uses: dart-lang/setup-dart@v1
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Check that the tag matches pubspec.yaml
+        run: |
+          version=$(grep -E '^version:' pubspec.yaml | awk '{print $2}')
+          if [[ "$version" != "$GITHUB_REF_NAME" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match pubspec.yaml version $version."
+            exit 1
+          fi
+
+      - name: Publish to pub.dev
+        run: flutter pub publish --force
