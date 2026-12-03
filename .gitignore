@@ -9,3 +9,6 @@ build/
 
 example/pubspec.lock
 example/ios/Podfile.lock
+
+# IntelliJ / Android Studio module files
+*.iml
