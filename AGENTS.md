@@ -1,6 +1,6 @@
-# CLAUDE.md
+# AGENTS.md
 
-Guidance for Claude Code and other AI coding agents working in this repository.
+Guidance for AI coding agents (Claude Code, Codex, Cursor, GitHub Copilot and others) working in this repository.
 
 This is the source of `tenjin_plugin`, the Flutter plugin published on pub.dev that wraps the native Tenjin Android SDK (Maven `com.tenjin:android-sdk`) and iOS SDK (CocoaPods `TenjinSDK` / SPM `tenjin-ios-sdk`). App developers add it from pub.dev; the plugin itself is a thin Dart API plus Kotlin and Swift bridges, and the native SDKs are closed-source binaries pulled in as dependencies. `README.md` and `SUBSCRIPTIONS_TRACKING.md` are the customer-facing integration docs.
 
@@ -8,13 +8,13 @@ This is the source of `tenjin_plugin`, the Flutter plugin published on pub.dev t
 
 Run from the repo root unless noted. CI does not run analysis, tests or builds; the only workflows are release and publish (`.github/workflows/`).
 
-- `flutter pub get` — resolves the plugin and `example/`. Recent Flutter versions rewrite `analysis_options.yaml`, `example/analysis_options.yaml` (adding `analyzer.exclude`) and `pubspec.lock` as a side effect. Revert those unless the change is intended.
+- `flutter pub get` (and anything that runs it implicitly: `flutter test`, `build`, `run`, `pub publish --dry-run`) — resolves the plugin and `example/`. Recent Flutter versions rewrite `analysis_options.yaml`, `example/analysis_options.yaml` (adding `analyzer.exclude`) and `pubspec.lock` as a side effect. Revert those unless the change is intended.
 - `flutter analyze --no-fatal-infos` — analyzes `lib/` and `example/lib/`. The baseline has info-level lints only (`avoid_print`, `prefer_final_locals`, `avoid_void_async`, …) and no warnings/errors; plain `flutter analyze` exits 1 because of those infos. Don't add warnings or errors; don't add new infos in code you write.
 - `dart format <file>` — the existing `lib/tenjin_sdk.dart` and `example/lib/main.dart` are not format-clean, so formatting a whole file produces an unrelated diff. Format new code in dart-format style, reformat existing files only in a separate PR.
 - `flutter test` — there is no root `test/` directory, so it prints `Test directory "test" not found.` `cd example && flutter test` runs `example/test/widget_test.dart`, a stale template test that currently fails (it looks for a `Running on:` text the app no longer renders).
 - `cd example && flutter build apk --debug` and `cd example && flutter build ios --simulator --debug` — compile the bridges against the pinned native SDKs. Not run in CI; needs the Android SDK / Xcode locally.
 - `cd example && flutter run` — the only way to exercise the native calls end to end; needs a device or emulator/simulator and a real SDK key (the example uses the placeholder `'<SDK-KEY>'` in `example/lib/main.dart` — keep it a placeholder).
-- `flutter config --enable-swift-package-manager` / `--no-enable-swift-package-manager` — switch the iOS build between SPM and CocoaPods to test both integration paths.
+- `flutter config --enable-swift-package-manager` / `--no-enable-swift-package-manager` — switch the iOS build between SPM and CocoaPods to test both integration paths. This is a global Flutter setting; restore the previous value afterwards.
 - `flutter pub publish --dry-run` — validates the package and lists the files that would be uploaded (does not publish).
 
 ## Where things live
@@ -33,11 +33,11 @@ Run from the repo root unless noted. CI does not run analysis, tests or builds; 
 - One `MethodChannel` named `tenjin_plugin`, created in `lib/tenjin_sdk.dart`, `TenjinSdkPlugin.onAttachedToEngine` (Kotlin) and `TenjinSdkPlugin.register(with:)` (Swift). There is no EventChannel and no Dart-side `setMethodCallHandler`.
 - Each Dart method calls `_channel.invokeMethod('<name>', {args})`; native code dispatches on the string in `when (call.method)` (Kotlin `onMethodCall`) and `switch call.method` (Swift `handle`) to a private function of the same name, which reads argument keys by string and calls the native SDK. Method names and argument keys are a three-way contract (Dart, Kotlin, Swift); nothing checks them at compile time.
 - Name mismatches to know: Dart `initialize(sdkKey:)` and the deprecated `init(apiKey:)` both send method `init` with key `apiKey`; the Swift handler function is named `initialize`. `eventAdImpression*` methods pass the caller's map directly as the arguments (no wrapping key); `eventAdImpressionTradPlusAdInfo` remaps platform-specific TradPlus keys in Dart and then sends `eventAdImpressionTradPlus`.
-- Init lifecycle: `init` calls `TenjinSDK.setPluginVersion("flutter", VersionHelper.getVersion())` before `getInstance(...)`; keep that order. Android stores the instance in a `lateinit var instance`, so any call before `init` throws `UninitializedPropertyAccessException` (returned to Dart as a `PlatformException`); only `handleOpenUrl` checks `::instance.isInitialized`. iOS calls static `TenjinSDK` class methods (or `sharedInstance()`).
-- Most Dart methods are fire-and-forget `void` wrappers that don't await the result. Methods returning data (`requestTrackingAuthorization`, `getAttributionInfo`, `getCustomerUserId`, `getAnalyticsInstallationId`, `getUserProfileDictionary`, `subscriptionWithStoreKit`) await it and, except `requestTrackingAuthorization`, catch `PlatformException` and return `null`.
+- Init lifecycle: `init` calls `TenjinSDK.setPluginVersion("flutter", VersionHelper.getVersion())` before `getInstance(...)`; keep that order. Android stores the instance in a `lateinit var instance`, so most calls before `init` throw `UninitializedPropertyAccessException` (the ad-impression handlers swallow it with `printStackTrace`) (returned to Dart as a `PlatformException`); only `handleOpenUrl` checks `::instance.isInitialized`. iOS calls static `TenjinSDK` class methods (or `sharedInstance()`).
+- Most Dart methods are fire-and-forget `void` wrappers that don't await the result. Methods returning data (`requestTrackingAuthorization`, `getAttributionInfo`, `getCustomerUserId`, `getAnalyticsInstallationId`, `getUserProfileDictionary`) await it and, except `requestTrackingAuthorization`, catch `PlatformException` and return `null`. `subscriptionWithStoreKit` awaits a `void` result and lets `PlatformException` propagate.
 - Native maps arrive with `Object?` keys; Dart converts them to `Map<String, dynamic>` with `key.toString()` (see `getAttributionInfo`).
 - Async native callbacks reply later: `getAttributionInfo` (SDK callback), `requestTrackingAuthorization` (ATT completion), `subscriptionWithStoreKit` (Swift `Task` reading StoreKit 2 `Transaction.latest(for:)`, iOS 15+). Every path must call `result` exactly once. Android's `getAttributionInfo` guards a repeated callback with `hasResponded`; keep that pattern.
-- Platform-only methods: `requestTrackingAuthorization` returns `true` and `registerAppForAdNetworkAttribution` is a no-op on Android; `subscriptionWithStoreKit` is guarded with `Platform.isIOS` in Dart and returns an error on Android. `transactionWithReceipt` and `subscription` validate the platform-specific arguments in Dart and `print` instead of calling native when they're missing.
+- Platform-only methods: `requestTrackingAuthorization` returns `true` and `registerAppForAdNetworkAttribution` is a no-op on Android; `subscriptionWithStoreKit` is guarded with `Platform.isIOS` in Dart and returns an error on Android. `transactionWithReceipt` and `subscription` validate the platform-specific arguments in Dart and `print` instead of calling native when they're missing. The three `updatePostbackConversionValue*` methods have no Android branch and no Dart guard, so on Android they raise an unhandled `MissingPluginException`; add a stub if you touch them.
 - Logging: Dart uses `print`; Kotlin ad-impression handlers use `e.printStackTrace()`; there is no logger abstraction.
 
 ## Adding or changing a public API method
@@ -54,15 +54,15 @@ Run from the repo root unless noted. CI does not run analysis, tests or builds; 
 ## Conventions
 
 - Lints: root `analysis_options.yaml` includes `package:lint/analysis_options_package.yaml` (dev dependency `lint`) with a few rules disabled; `example/analysis_options.yaml` uses `flutter_lints`. `avoid_positional_boolean_parameters: ignore` in the root file does not turn that rule off (it still reports); existing positional `bool` params stay for API compatibility.
-- Public API is a singleton: `TenjinSDK.instance`, private constructor. Dart method names follow the native SDK method names (camelCase); channel method names equal the Dart method names except `initialize` → `init`.
+- Public API is a singleton: `TenjinSDK.instance`, private constructor. Dart method names follow the native SDK method names (camelCase); channel method names equal the Dart method names except `initialize`/`init` → `init` and `eventAdImpressionTradPlusAdInfo` → `eventAdImpressionTradPlus`.
 - Argument keys are camelCase strings; platform-specific keys are prefixed (`iosReceipt`, `androidPurchaseToken`) except the older `transactionWithReceipt`, which sends `purchaseData`, `dataSignature`, `receipt`, `transactionId`.
-- Native error replies use code `"Error"` and a message naming the missing/invalid argument (`"Invalid or missing 'url'"`). Kotlin casts number args as `Integer`/`Double` (Dart `int`/`double` over the standard codec); Swift reads them as `Int`, `Int32`, `Double` or `NSNumber`.
+- Native error replies use code `"Error"` (Swift `getAttributionInfo` uses `"ERROR"`) and a message naming the missing/invalid argument (`"Invalid or missing 'url'"`). Kotlin casts number args as `Integer`/`Double` (Dart `int`/`double` over the standard codec); Swift reads them as `Int`, `Int32`, `Double` or `NSNumber`.
 - Don't break or remove public Dart methods; deprecate with `@Deprecated('...')` as done for `init(apiKey:)`.
 - Keep code comments minimal and match the surrounding style.
 
 ## Gotchas
 
-- **Never set `user_target_xcconfig` in the podspec.** The original podspec excluded `arm64` from `iphonesimulator` builds through `user_target_xcconfig`, which leaked into the consuming app's target and broke Apple Silicon simulator builds; it was removed in 1.9.0 (`fix(ios): stop excluding arm64 from the app's simulator builds`). Only `pod_target_xcconfig` (scoped to the pod, excludes `i386`) remains. SPM never had the setting, so the two paths would also diverge.
+- **Never set `user_target_xcconfig` in the podspec.** The original podspec excluded `arm64` from `iphonesimulator` builds through `user_target_xcconfig`, which leaked into the consuming app's target and broke Apple Silicon simulator builds; it was removed in 1.9.0 (`fix(ios): stop excluding arm64 from the app's simulator builds`). Besides `pod_target_xcconfig` (scoped to the pod, excludes `i386`), the deprecated `s.xcconfig` still pushes `-ObjC -all_load` into the app target; don't add more app-level settings. SPM never had the setting, so the two paths would also diverge.
 - **iOS changes must work under both CocoaPods and SPM.** Per README, SPM is the default from Flutter 3.44; older Flutter uses CocoaPods. Build settings, frameworks and linker flags in the podspec have no SPM equivalent unless added to `Package.swift`.
 - **Android `onSucessDeeplink`.** `connect` on Android registers `getDeeplink` and calls `channel.invokeMethod("onSucessDeeplink", ...)` (misspelled) back into Dart, but Dart has no handler and iOS sends nothing. If you add a Dart deeplink callback, wire both platforms and keep the name consistent.
 - **Android `eventAdImpression*` handlers never call `result`.** The Dart futures never complete; harmless only because Dart doesn't await them. New handlers should reply.
@@ -84,7 +84,7 @@ Run from the repo root unless noted. CI does not run analysis, tests or builds; 
 - Tags are the bare version (`1.2.3`, no `v`, no component: `include-v-in-tag: false`, `tag-format: ${version}`).
 - Merging the release PR creates the tag and GitHub release; the `publish` job in `.github/workflows/release-please.yml` then runs `gh workflow run publish.yml --ref <tag>`, because a tag created with `GITHUB_TOKEN` doesn't trigger other workflows and pub.dev only accepts uploads from a run on the tag.
 - `.github/workflows/publish.yml` (also runs on a pushed version tag or manual dispatch) refuses non-tag refs, checks the tag equals `pubspec.yaml` `version`, authenticates to pub.dev with GitHub OIDC (`dart-lang/setup-dart`, no stored credentials) and runs `flutter pub publish --force`. To re-publish an existing tag by hand: `gh workflow run publish.yml --ref <version>`.
-- pub.dev uploads every non-hidden file not excluded by a `.gitignore`. Agent docs live in `.claude/` because pub skips dot-directories; a dev-only file anywhere else ships to pub.dev. Don't add a `.pubignore`: it replaces `.gitignore` for pub, and the two drift.
+- pub.dev uploads every file not excluded by `.pubignore`, which replaces the root `.gitignore` for pub (nested `.gitignore` files still apply). `.pubignore` repeats the root `.gitignore` rules and adds dev-only root files (`AGENTS.md`, `CLAUDE.md`). Mirror any root `.gitignore` change in `.pubignore`, add new dev-only root files there, and confirm with `flutter pub publish --dry-run`.
 
 ## Commits and pull requests
 
