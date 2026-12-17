@@ -1,0 +1,61 @@
+name: PR Validation
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  flutter-tests:
+    name: Flutter tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Test the Dart plugin
+        run: flutter test
+
+  android-example-build:
+    name: Android example build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Pinned: Flutter 3.50+ requires Gradle 9.3.1 and AGP 9.1.1, and the
+      # example app is still on Gradle 8.10.2 / AGP 8.7.0 / Kotlin 1.8.22.
+      # 3.41.9 is the newest release that accepts that toolchain. Move to
+      # stable once the example (and the plugin) support AGP 9.
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.9'
+          channel: stable
+
+      - name: Build the example APK
+        working-directory: example
+        run: |
+          flutter pub get
+          flutter build apk --debug
