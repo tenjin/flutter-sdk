@@ -1,6 +1,13 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## [1.9.1](https://github.com/tenjin/flutter-sdk/compare/1.9.0...1.9.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* update Android SDK to 2.1.1 ([#72](https://github.com/tenjin/flutter-sdk/issues/72)) ([a4ca7d4](https://github.com/tenjin/flutter-sdk/commit/a4ca7d4f9e3a170915c7bbdffffd1aca8d2ec292))
+
 ## [1.9.0](https://github.com/tenjin/flutter-sdk/compare/1.8.0...1.9.0) (2026-12-02)
 
 
