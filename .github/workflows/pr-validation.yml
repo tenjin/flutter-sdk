@@ -44,14 +44,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # Pinned: Flutter 3.50+ requires Gradle 9.3.1 and AGP 9.1.1, and the
-      # example app is still on Gradle 8.10.2 / AGP 8.7.0 / Kotlin 1.8.22.
-      # 3.41.9 is the newest release that accepts that toolchain. Move to
-      # stable once the example (and the plugin) support AGP 9.
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.41.9'
           channel: stable
 
       - name: Build the example APK
@@ -59,3 +54,45 @@ jobs:
         run: |
           flutter pub get
           flutter build apk --debug
+
+      # The example keeps android.builtInKotlin=false like the Flutter
+      # template; also build with AGP 9 built-in Kotlin turned on.
+      - name: Build the example APK with built-in Kotlin
+        working-directory: example
+        run: flutter build apk --debug --android-project-arg=android.builtInKotlin=true
+
+  android-agp8-build:
+    name: Android build on AGP 8
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Flutter 3.41.9 still creates apps on AGP 8 (checked below),
+      # so a fresh app from it checks the plugin still builds there.
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.41.9'
+          channel: stable
+
+      - name: Create an AGP 8 app that depends on the plugin
+        run: |
+          flutter create --platforms android --project-name agp8_app "$RUNNER_TEMP/agp8_app"
+          cd "$RUNNER_TEMP/agp8_app"
+          grep -E 'com\.android\.application.*version "8\.' android/settings.gradle.kts
+          grep -E 'kotlin\.android.*version' android/settings.gradle.kts
+          flutter pub add tenjin_plugin --path "$GITHUB_WORKSPACE"
+
+      - name: Build the AGP 8 app
+        working-directory: ${{ runner.temp }}/agp8_app
+        run: flutter build apk --debug
