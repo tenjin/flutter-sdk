@@ -1,0 +1,19 @@
+# pub uses this file instead of the root .gitignore: keep the rules below in sync with it.
+.DS_Store
+.idea/
+.dart_tool/
+
+.packages
+.pub/
+
+build/
+
+example/pubspec.lock
+example/ios/Podfile.lock
+
+# IntelliJ / Android Studio module files
+*.iml
+
+# Contributor-only agent docs
+AGENTS.md
+CLAUDE.md
