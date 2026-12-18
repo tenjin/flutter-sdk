@@ -6,13 +6,13 @@ This is the source of `tenjin_plugin`, the Flutter plugin published on pub.dev t
 
 ## Commands
 
-Run from the repo root unless noted. CI does not run analysis, tests or builds; the only workflows are release and publish (`.github/workflows/`).
+Run from the repo root unless noted. On every PR, `.github/workflows/pr-validation.yml` runs `flutter test` and `cd example && flutter build apk --debug`; it does not run analysis or an iOS build. The other workflows release and publish.
 
 - `flutter pub get` (and anything that runs it implicitly: `flutter test`, `build`, `run`, `pub publish --dry-run`) — resolves the plugin and `example/`. Recent Flutter versions rewrite `analysis_options.yaml`, `example/analysis_options.yaml` (adding `analyzer.exclude`) and `pubspec.lock` as a side effect. Revert those unless the change is intended.
 - `flutter analyze --no-fatal-infos` — analyzes `lib/` and `example/lib/`. The baseline has info-level lints only (`avoid_print`, `prefer_final_locals`, `avoid_void_async`, …) and no warnings/errors; plain `flutter analyze` exits 1 because of those infos. Don't add warnings or errors; don't add new infos in code you write.
 - `dart format <file>` — the existing `lib/tenjin_sdk.dart` and `example/lib/main.dart` are not format-clean, so formatting a whole file produces an unrelated diff. Format new code in dart-format style, reformat existing files only in a separate PR.
-- `flutter test` — there is no root `test/` directory, so it prints `Test directory "test" not found.` `cd example && flutter test` runs `example/test/widget_test.dart`, a stale template test that currently fails (it looks for a `Running on:` text the app no longer renders).
-- `cd example && flutter build apk --debug` and `cd example && flutter build ios --simulator --debug` — compile the bridges against the pinned native SDKs. Not run in CI; needs the Android SDK / Xcode locally.
+- `flutter test` — runs `test/tenjin_sdk_test.dart`, which mocks the `tenjin_plugin` channel and checks how the Dart getters convert native maps and handle `PlatformException`. `cd example && flutter test` runs `example/test/widget_test.dart`, a stale template test that currently fails (it looks for a `Running on:` text the app no longer renders); CI doesn't run it.
+- `cd example && flutter build apk --debug` and `cd example && flutter build ios --simulator --debug` — compile the bridges against the pinned native SDKs. CI runs only the Android build. The example is on Gradle 8.10.2 / AGP 8.7.0, and Flutter 3.50+ requires AGP 9, so the Android build fails on current stable: CI pins Flutter 3.41.9 for it. Use Flutter 3.41.x (for example with `fvm`) for the example until the project moves to AGP 9; don't upgrade Gradle or AGP as a side effect of another change.
 - `cd example && flutter run` — the only way to exercise the native calls end to end; needs a device or emulator/simulator and a real SDK key (the example uses the placeholder `'<SDK-KEY>'` in `example/lib/main.dart` — keep it a placeholder).
 - `flutter config --enable-swift-package-manager` / `--no-enable-swift-package-manager` — switch the iOS build between SPM and CocoaPods to test both integration paths. This is a global Flutter setting; restore the previous value afterwards.
 - `flutter pub publish --dry-run` — validates the package and lists the files that would be uploaded (does not publish).
@@ -49,7 +49,7 @@ Run from the repo root unless noted. CI does not run analysis, tests or builds; 
 5. If the method needs a newer native SDK, bump all three pins (see "Where things live") in the same PR.
 6. `example/lib/main.dart`: add a `TextButton` that calls the method (see the `eventAdImpressionCustom` button).
 7. `README.md`: document it under "Usage" or "Other methods available" and add it to the table of contents; subscription changes go in `SUBSCRIPTIONS_TRACKING.md`.
-8. Run `flutter analyze --no-fatal-infos`, build the example for both platforms, and call the method from the example on a device/simulator.
+8. Run `flutter analyze --no-fatal-infos` and `flutter test`, build the example for both platforms, and call the method from the example on a device/simulator.
 
 ## Conventions
 
@@ -69,21 +69,21 @@ Run from the repo root unless noted. CI does not run analysis, tests or builds; 
 - **iOS `getAttributionInfo` doesn't reply if the SDK returns neither info nor error,** so an awaiting Dart caller hangs. Android replies with an error on `null`.
 - **`transaction` quantity is a `double` in Dart** and is converted with `.toInt()` on Android and read `as? NSInteger` on iOS; `transactionWithReceipt` uses an `int`. Keep the types each side expects when touching these.
 - **`setCacheEventSetting` persists on device** across sessions on both platforms (README "Retry/cache events and IAP"); document that behaviour for any similar persisted setting.
-- **Native SDK pin bumps are `feat:` commits** touching `android/build.gradle`, the podspec and `Package.swift` together (e.g. `feat: update Android SDK to X and iOS SDK to Y`), so they show up in the CHANGELOG and cut a minor release.
+- **Native SDK pin bumps** touch `android/build.gradle`, the podspec and `Package.swift` together. Use `feat:` when a native SDK moves a minor or major version (`feat: update Android SDK to 2.1.0 and iOS SDK to 1.21.0`) and `fix:` for a native patch (`fix: update Android SDK to 2.1.1`), so each lands in the CHANGELOG with the matching release.
 
 ## Testing and verification
 
-- Before a PR: `flutter analyze --no-fatal-infos` (no new issues), `cd example && flutter build apk --debug`, `cd example && flutter build ios --simulator --debug` (with SPM on and off for iOS packaging changes), and run the affected methods from the example app.
-- There are no Dart unit tests and no native unit tests that cover the bridge; `example/ios/RunnerTests` and `example/macos/RunnerTests` are template stubs. Channel behaviour can only be verified on a device or emulator/simulator against the real native SDKs (check events in the Tenjin dashboard's SDK Live / test devices tools, see README "Initialization").
+- Before a PR: `flutter analyze --no-fatal-infos` (no new issues), `flutter test`, `cd example && flutter build apk --debug`, `cd example && flutter build ios --simulator --debug` (with SPM on and off for iOS packaging changes), and run the affected methods from the example app.
+- `test/tenjin_sdk_test.dart` covers Dart-side behaviour against a mocked channel only; add a case there when you change how a Dart method shapes arguments or results. No native unit tests cover the bridges; `example/ios/RunnerTests` and `example/macos/RunnerTests` are template stubs. Channel behaviour can only be verified on a device or emulator/simulator against the real native SDKs (check events in the Tenjin dashboard's SDK Live / test devices tools, see README "Initialization").
 - For packaging changes, run `flutter pub publish --dry-run` and check the file list.
-- CI runs nothing on PRs; only the release workflows below run, on `main` and tags.
+- PR CI (`pr-validation.yml`) runs `flutter test` and the Android example build on Flutter 3.41.9. Analysis, the iOS build and device checks are yours to run.
 
 ## Releases and versioning
 
 - release-please (`release-please-config.json`, `release-type: dart`, manifest `.release-please-manifest.json`) runs on every push to `main` and keeps a release PR open that bumps `pubspec.yaml` `version`, the `x-release-please-start-version` block in `lib/util/version_helper.dart` (`extra-files`), the manifest and `CHANGELOG.md`. Never hand-edit these for a release.
 - Tags are the bare version (`1.2.3`, no `v`, no component: `include-v-in-tag: false`, `tag-format: ${version}`).
 - Merging the release PR creates the tag and GitHub release; the `publish` job in `.github/workflows/release-please.yml` then runs `gh workflow run publish.yml --ref <tag>`, because a tag created with `GITHUB_TOKEN` doesn't trigger other workflows and pub.dev only accepts uploads from a run on the tag.
-- `.github/workflows/publish.yml` (also runs on a pushed version tag or manual dispatch) refuses non-tag refs, checks the tag equals `pubspec.yaml` `version`, authenticates to pub.dev with GitHub OIDC (`dart-lang/setup-dart`, no stored credentials) and runs `flutter pub publish --force`. To re-publish an existing tag by hand: `gh workflow run publish.yml --ref <version>`.
+- `.github/workflows/publish.yml` (also runs on a pushed version tag or manual dispatch) refuses non-tag refs, checks the tag equals `pubspec.yaml` `version`, authenticates to pub.dev with GitHub OIDC (`dart-lang/setup-dart`, no stored credentials) and runs `flutter pub publish --force`. Publishing is maintainer-only: never dispatch `publish.yml` or run `flutter pub publish` without `--dry-run`. pub.dev rejects a version that is already published, so a manual re-run only helps after a failed first upload.
 - pub.dev uploads every file not excluded by `.pubignore`, which replaces the root `.gitignore` for pub (nested `.gitignore` files still apply). `.pubignore` repeats the root `.gitignore` rules and adds dev-only root files (`AGENTS.md`, `CLAUDE.md`). Mirror any root `.gitignore` change in `.pubignore`, add new dev-only root files there, and confirm with `flutter pub publish --dry-run`.
 
 ## Commits and pull requests
