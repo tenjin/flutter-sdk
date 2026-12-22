@@ -41,7 +41,7 @@ TenjinSDK.instance.subscription(
 
 ## Using `in_app_purchase` (Direct Integration)
 
-A single `purchaseStream` listener can handle both platforms — branch on the concrete `PurchaseDetails` type (`AppStorePurchaseDetails` for iOS, `GooglePlayPurchaseDetails` for Android).
+A single `purchaseStream` listener can handle both platforms — branch on the concrete `PurchaseDetails` type (`SK2PurchaseDetails`, or `AppStorePurchaseDetails` with StoreKit 1, for iOS; `GooglePlayPurchaseDetails` for Android). Complete each purchase before anything that can fail: Google Play refunds purchases that aren't acknowledged within three days.
 
 ### iOS (StoreKit 2)
 
@@ -54,18 +54,23 @@ import 'package:tenjin_plugin/tenjin_sdk.dart';
 InAppPurchase.instance.purchaseStream.listen((purchases) async {
   for (final purchase in purchases) {
     if (purchase.status == PurchaseStatus.purchased &&
-        purchase is AppStorePurchaseDetails) {
+        (purchase is SK2PurchaseDetails ||
+            purchase is AppStorePurchaseDetails)) {
+      if (purchase.pendingCompletePurchase) {
+        await InAppPurchase.instance.completePurchase(purchase);
+      }
 
       // Get product details
       final response = await InAppPurchase.instance
           .queryProductDetails({purchase.productID});
+      if (response.productDetails.isEmpty) continue;
       final product = response.productDetails.first;
 
       // Get receipt and transaction
       final receipt = purchase.verificationData.serverVerificationData;
       final transactions = await SK2Transaction.transactions();
       final tx = transactions.firstWhere(
-        (t) => t.productID == purchase.productID,
+        (t) => t.productId == purchase.productID,
         orElse: () => transactions.first,
       );
 
@@ -78,8 +83,6 @@ InAppPurchase.instance.purchaseStream.listen((purchases) async {
         iosReceipt: receipt,
         iosSKTransaction: tx.jsonRepresentation,
       );
-
-      await InAppPurchase.instance.completePurchase(purchase);
     }
   }
 });
@@ -100,11 +103,16 @@ InAppPurchase.instance.purchaseStream.listen((purchases) async {
     if (purchase.status == PurchaseStatus.purchased &&
         purchase is GooglePlayPurchaseDetails) {
 
+      if (purchase.pendingCompletePurchase) {
+        await InAppPurchase.instance.completePurchase(purchase);
+      }
+
       final PurchaseWrapper p = purchase.billingClientPurchase;
 
       // Get product details for price/currency
       final response = await InAppPurchase.instance
           .queryProductDetails({p.products.first});
+      if (response.productDetails.isEmpty) continue;
       final product = response.productDetails.first;
 
       TenjinSDK.instance.subscription(
@@ -115,8 +123,6 @@ InAppPurchase.instance.purchaseStream.listen((purchases) async {
         androidPurchaseData: p.originalJson,
         androidDataSignature: p.signature,
       );
-
-      await InAppPurchase.instance.completePurchase(purchase);
     }
   }
 });
