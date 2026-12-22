@@ -1,35 +1,46 @@
 plugins {
     id 'com.android.library'
-    id 'org.jetbrains.kotlin.android'
 }
 
-group 'com.tenjin_sdk'
-version '1.3.2'
+group = 'com.tenjin_sdk'
+version = '1.3.2'
+
+// AGP 9 compiles Kotlin itself ("built-in Kotlin", on by default) and fails the
+// build if the Kotlin Android plugin is applied as well. Apply that plugin only
+// where it is still needed: on AGP 8, or on AGP 9 with android.builtInKotlin=false.
+def agpMajorVersion = androidComponents.pluginVersion.major
+def builtInKotlin = agpMajorVersion >= 9 &&
+        providers.gradleProperty('android.builtInKotlin').getOrElse('true').toBoolean()
+if (!builtInKotlin) {
+    pluginManager.apply('org.jetbrains.kotlin.android')
+}
 
 android {
-    compileSdkVersion 33
-    namespace 'com.tenjin_sdk'
+    namespace = 'com.tenjin_sdk'
+    compileSdk = 36
 
     sourceSets {
         main.java.srcDirs += 'src/main/kotlin'
     }
 
     defaultConfig {
-        minSdkVersion 21
+        minSdk = 21
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_11
-        targetCompatibility JavaVersion.VERSION_11
-    }
-
-    kotlinOptions {
-        jvmTarget = "11"
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
     }
 
     lint {
-        disable 'InvalidPackage'
+        disable += 'InvalidPackage'
     }
+}
+
+// Task-level compilerOptions work with both the Kotlin Android plugin (1.8+)
+// and AGP 9 built-in Kotlin, unlike android.kotlinOptions.
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+    compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
 }
 
 dependencies {
