@@ -259,26 +259,130 @@ TenjinSDK.instance.optInGoogleDMA();
 
 ### Purchase Event
 
-To understand user revenue and purchase behavior, developers can send `transaction` events to Tenjin. There are two ways to send `transaction` events to Tenjin.
+To understand user revenue and purchase behavior, developers can send `transaction` events to Tenjin. There are two ways to send `transaction` events to Tenjin:
+
+- `transactionWithReceipt(...)` (recommended): sends the store receipt with the purchase, so Tenjin validates it and reports the revenue as verified.
+- `transaction(...)`: sends only the product, currency, quantity and price. Tenjin can't validate it, so the revenue isn't verified.
 
 #### Validate receipts
-Tenjin can validate `transaction` receipts for you.
+Tenjin can validate `transaction` receipts for you. Pass the receipt fields for the platform the app is running on:
 
-![Dashboard](https://s3.amazonaws.com/tenjin-instructions/android_pk.png "dashboard")
+```dart
+void transactionWithReceipt({
+  required String productId,
+  required String currencyCode,
+  required double unitPrice,
+  required int quantity,
+  // Android
+  String? androidPurchaseData,
+  String? androidDataSignature,
+  // iOS
+  String? iosReceipt,
+  String? iosTransactionId,
+})
+```
+
+| Platform | Parameter | Value |
+| --- | --- | --- |
+| Android | `androidPurchaseData` | The purchase's original JSON from Google Play Billing (`Purchase.getOriginalJson()`) |
+| Android | `androidDataSignature` | The purchase's signature from Google Play Billing (`Purchase.getSignature()`) |
+| iOS | `iosTransactionId` | The App Store transaction ID |
+| iOS | `iosReceipt` | The base64-encoded App Store receipt (StoreKit 1), or the transaction's JWS representation (StoreKit 2) |
+
+Leave the other platform's parameters as `null`. If either receipt field for the current platform is `null`, the plugin prints `TenjinSDK.instance transaction is missing data` and **nothing is sent to Tenjin**.
 
 Example:
 ```dart
 TenjinSDK.instance.transactionWithReceipt(
-  ...
-);
-
-TenjinSDK.instance.transaction(
-  ...
+  productId: 'com.example.coins_100',
+  currencyCode: 'USD',
+  unitPrice: 0.99,
+  quantity: 1,
+  // Android
+  androidPurchaseData: '<PURCHASE-ORIGINAL-JSON>',
+  androidDataSignature: '<PURCHASE-SIGNATURE>',
+  // iOS
+  iosReceipt: '<BASE64-RECEIPT-OR-JWS>',
+  iosTransactionId: '<TRANSACTION-ID>',
 );
 ```
 
+**Android:** To validate Google Play purchases, you will need to add your app's Base64-encoded RSA public key in the [Tenjin dashboard](https://www.tenjin.com/dashboard/apps) > Your Android App > Edit. You can copy the key from the [Google Play Console](https://play.google.com/console) > Select your app > Monetize with Play > Monetization setup > Licensing.
+
+![Dashboard](https://s3.amazonaws.com/tenjin-instructions/android_pk.png "dashboard")
+
+:warning: Acknowledge the purchase before sending it to Tenjin. For more details, read [here](https://developer.android.com/google/play/billing/integrate#non-consumable-products).
+
+#### Using `in_app_purchase`
+
+With the [`in_app_purchase`](https://pub.dev/packages/in_app_purchase) package, send one-time purchases from your existing `purchaseStream` listener. Take the receipt fields from the platform-specific purchase details and the price and currency from the matching `ProductDetails`. Report subscriptions as described in [SUBSCRIPTIONS_TRACKING.md](SUBSCRIPTIONS_TRACKING.md) instead, so they aren't sent twice.
+
+```dart
+import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_android/in_app_purchase_android.dart';
+import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart';
+import 'package:tenjin_plugin/tenjin_sdk.dart';
+
+// Your app's subscription product IDs, reported through SUBSCRIPTIONS_TRACKING.md instead.
+const subscriptionIds = {'com.example.premium_monthly'};
+
+Future<void> onPurchasesUpdated(List<PurchaseDetails> purchases) async {
+  for (final purchase in purchases) {
+    // Complete (acknowledge) the purchase first: Google Play refunds purchases that aren't
+    // acknowledged within three days.
+    if (purchase.pendingCompletePurchase) {
+      await InAppPurchase.instance.completePurchase(purchase);
+    }
+    if (purchase.status != PurchaseStatus.purchased) continue;
+    if (subscriptionIds.contains(purchase.productID)) continue;
+
+    final response = await InAppPurchase.instance
+        .queryProductDetails({purchase.productID});
+    if (response.productDetails.isEmpty) continue;
+    final product = response.productDetails.first;
+
+    if (purchase is GooglePlayPurchaseDetails) {
+      TenjinSDK.instance.transactionWithReceipt(
+        productId: purchase.productID,
+        currencyCode: product.currencyCode,
+        unitPrice: product.rawPrice,
+        quantity: 1,
+        androidPurchaseData: purchase.billingClientPurchase.originalJson,
+        androidDataSignature: purchase.billingClientPurchase.signature,
+      );
+    } else if (purchase is SK2PurchaseDetails ||
+        purchase is AppStorePurchaseDetails) {
+      TenjinSDK.instance.transactionWithReceipt(
+        productId: purchase.productID,
+        currencyCode: product.currencyCode,
+        unitPrice: product.rawPrice,
+        quantity: 1,
+        iosReceipt: purchase.verificationData.serverVerificationData,
+        iosTransactionId: purchase.purchaseID,
+      );
+    }
+  }
+}
+```
+
+On Android, use `billingClientPurchase.originalJson` and `billingClientPurchase.signature`: `verificationData.serverVerificationData` is the purchase token, not the purchase data. On iOS, `in_app_purchase_storekit` 0.4.0+ uses StoreKit 2 by default (`SK2PurchaseDetails`), where `serverVerificationData` is the transaction's JWS representation; with StoreKit 1 (`AppStorePurchaseDetails`) it is the base64-encoded app receipt.
+
+#### Without receipt validation
+
+```dart
+void transaction(String productName, String currencyCode, double quantity, double unitPrice)
+```
+
+```dart
+TenjinSDK.instance.transaction('com.example.coins_100', 'USD', 1, 0.99);
+```
+
+`quantity` is a `double` here (it's an `int` in `transactionWithReceipt`), but pass a whole number: the native SDKs take an integer quantity. Revenue sent with `transaction` isn't verified; use `transactionWithReceipt` to get verified revenue.
+
 You can verify if the IAP validation is working through our [Live Test Device Data Tool](https://www.tenjin.com/dashboard/sdk_diagnostics).  You should see a live event come in:
 ![](https://s3.amazonaws.com/tenjin-instructions/sdk_live_purchase_events.png)
+
+**Disclaimer:** If you are implementing purchase events on Tenjin for the first time, make sure to verify the data with other tools you're using before you start scaling up your user acquisition campaigns using purchase data.
 
 ### Subscription Tracking
 Track subscription purchases for server-side verification and attribution on **iOS** and **Android**. See [SUBSCRIPTIONS_TRACKING.md](SUBSCRIPTIONS_TRACKING.md) for the full guide, including integration examples with `in_app_purchase`.
